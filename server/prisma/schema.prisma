@@ -1,0 +1,64 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  shop         Shop?
+}
+
+model Shop {
+  id        String     @id @default(cuid())
+  ownerId   String     @unique
+  owner     User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  shopName  String
+  qrToken   String     @unique
+  createdAt DateTime   @default(now())
+  sales     Sale[]
+  customers Customer[]
+  visits    Visit[]
+}
+
+model Sale {
+  id        String   @id @default(cuid())
+  shopId    String
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  amount    Decimal  @db.Decimal(12, 2)
+  status    String   @default("completed")
+  createdAt DateTime @default(now())
+}
+
+model Customer {
+  id               String   @id @default(cuid())
+  shopId           String
+  shop             Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  phone            String
+  loyaltyConsent   Boolean  @default(false)
+  marketingConsent Boolean  @default(false)
+  consentAt        DateTime?
+  optedOut         Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  visits           Visit[]
+  @@unique([shopId, phone])
+}
+
+model Visit {
+  id         String   @id @default(cuid())
+  shopId     String
+  shop       Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  visitDate  DateTime @db.Date
+  starAwarded Boolean @default(true)
+  createdAt  DateTime @default(now())
+  @@unique([shopId, customerId, visitDate])
+}
