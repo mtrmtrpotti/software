@@ -8,9 +8,9 @@ import { prisma } from "./db.js";
 import { requireAuth, signToken } from "./auth.js";
 
 const app = express();
+
 const port = Number(process.env.PORT || 5000);
 
-// Environment validation
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is missing.");
 }
@@ -19,16 +19,16 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
   throw new Error("JWT_SECRET must be at least 32 characters.");
 }
 
-// CORS configuration
+// CORS
 const allowedOrigins = [
   "https://software-beta-dun.vercel.app",
   "http://localhost:5173",
 ];
 
-const configuredClientUrl = process.env.CLIENT_URL?.replace(/\/+$/, "");
+const clientUrl = process.env.CLIENT_URL?.replace(/\/+$/, "");
 
-if (configuredClientUrl && !allowedOrigins.includes(configuredClientUrl)) {
-  allowedOrigins.push(configuredClientUrl);
+if (clientUrl && !allowedOrigins.includes(clientUrl)) {
+  allowedOrigins.push(clientUrl);
 }
 
 app.use(
@@ -37,7 +37,9 @@ app.use(
       if (!origin || allowedOrigins.includes(origin)) {
         return callback(null, true);
       }
-      return callback(new Error("Origin not allowed by CORS"));
+
+      console.error("Blocked CORS origin:", origin);
+      return callback(new Error("CORS origin not allowed"));
     },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
@@ -52,18 +54,24 @@ const asyncRoute = (fn) => (req, res, next) =>
   Promise.resolve(fn(req, res, next)).catch(next);
 
 const shopFor = (userId) =>
-  prisma.shop.findUnique({ where: { ownerId: userId } });
+  prisma.shop.findUnique({
+    where: { ownerId: userId },
+  });
 
 const dateOnly = () => {
   const d = new Date();
+
   return new Date(
     Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
   );
 };
 
-// Health check
+// Health
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, service: "SCAN IT API" });
+  res.json({
+    ok: true,
+    service: "SCAN IT API",
+  });
 });
 
 // Register
@@ -111,7 +119,9 @@ app.post(
           },
         },
       },
-      include: { shop: true },
+      include: {
+        shop: true,
+      },
     });
 
     res.status(201).json({
@@ -138,7 +148,9 @@ app.post(
     }
 
     const user = await prisma.user.findUnique({
-      where: { email: String(email).trim().toLowerCase() },
+      where: {
+        email: String(email).trim().toLowerCase(),
+      },
     });
 
     if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
@@ -169,12 +181,10 @@ app.get(
     });
 
     if (!user) {
-      return res.status(404).json({ message: "Account not found." });
+      return res.status(404).json({
+        message: "Account not found.",
+      });
     }
-
-    const shop = user.shop
-      ? { shopName: user.shop.shopName }
-      : null;
 
     res.json({
       user: {
@@ -182,12 +192,14 @@ app.get(
         name: user.name,
         email: user.email,
       },
-      shop,
+      shop: user.shop
+        ? { shopName: user.shop.shopName }
+        : null,
     });
   })
 );
 
-// Shop details and QR URL
+// Shop and QR
 app.get(
   "/api/shops/me",
   requireAuth,
@@ -195,11 +207,13 @@ app.get(
     const shop = await shopFor(req.userId);
 
     if (!shop) {
-      return res.status(404).json({ message: "Shop not found." });
+      return res.status(404).json({
+        message: "Shop not found.",
+      });
     }
 
     const base =
-      configuredClientUrl || "http://localhost:5173";
+      clientUrl || "http://localhost:5173";
 
     res.json({
       shop: {
@@ -220,29 +234,43 @@ app.get(
     const shop = await shopFor(req.userId);
 
     if (!shop) {
-      return res.status(404).json({ message: "Shop not found." });
+      return res.status(404).json({
+        message: "Shop not found.",
+      });
     }
 
     const now = new Date();
+
     const startToday = new Date(
       now.getFullYear(),
       now.getMonth(),
       now.getDate()
     );
+
     const startWeek = new Date(
       now.getFullYear(),
       now.getMonth(),
       now.getDate() - 6
     );
 
-    const [sales, customerCount, visitCount] = await Promise.all([
-      prisma.sale.findMany({
-        where: { shopId: shop.id, status: "completed" },
-        orderBy: { createdAt: "desc" },
-      }),
-      prisma.customer.count({ where: { shopId: shop.id } }),
-      prisma.visit.count({ where: { shopId: shop.id } }),
-    ]);
+    const [sales, customerCount, visitCount] =
+      await Promise.all([
+        prisma.sale.findMany({
+          where: {
+            shopId: shop.id,
+            status: "completed",
+          },
+          orderBy: { createdAt: "desc" },
+        }),
+
+        prisma.customer.count({
+          where: { shopId: shop.id },
+        }),
+
+        prisma.visit.count({
+          where: { shopId: shop.id },
+        }),
+      ]);
 
     const totalSales = sales.reduce(
       (sum, s) => sum + Number(s.amount),
@@ -291,7 +319,9 @@ app.get(
     const shop = await shopFor(req.userId);
 
     if (!shop) {
-      return res.status(404).json({ message: "Shop not found." });
+      return res.status(404).json({
+        message: "Shop not found.",
+      });
     }
 
     const sales = await prisma.sale.findMany({
@@ -331,7 +361,9 @@ app.post(
     const shop = await shopFor(req.userId);
 
     if (!shop) {
-      return res.status(404).json({ message: "Shop not found." });
+      return res.status(404).json({
+        message: "Shop not found.",
+      });
     }
 
     const sale = await prisma.sale.create({
@@ -361,13 +393,17 @@ app.get(
     const shop = await shopFor(req.userId);
 
     if (!shop) {
-      return res.status(404).json({ message: "Shop not found." });
+      return res.status(404).json({
+        message: "Shop not found.",
+      });
     }
 
     const customers = await prisma.customer.findMany({
       where: { shopId: shop.id },
       include: {
-        visits: { orderBy: { createdAt: "desc" } },
+        visits: {
+          orderBy: { createdAt: "desc" },
+        },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -384,11 +420,15 @@ app.get(
   })
 );
 
-// Public customer QR check-in
+// Customer QR check-in
 app.post(
   "/api/public/checkin/:token",
   asyncRoute(async (req, res) => {
-    const { phone, loyaltyConsent, marketingConsent } = req.body;
+    const {
+      phone,
+      loyaltyConsent,
+      marketingConsent,
+    } = req.body;
 
     const normalizedPhone = String(phone || "").replace(/\D/g, "");
 
@@ -462,7 +502,9 @@ app.post(
         shopName: shop.shopName,
       });
     } catch (error) {
-      if (error.code !== "P2002") throw error;
+      if (error.code !== "P2002") {
+        throw error;
+      }
 
       const totalStars = await prisma.visit.count({
         where: {
@@ -490,10 +532,10 @@ app.use((err, _req, res, _next) => {
   });
 });
 
-// Export Express app for Vercel
+// Vercel export
 export default app;
 
-// Local development
+// Local development only
 if (process.env.NODE_ENV !== "production") {
   app.listen(port, () => {
     console.log(`SCAN IT API listening on ${port}`);
