@@ -20,33 +20,26 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
 }
 
 // CORS
+
 const allowedOrigins = [
   "https://software-beta-dun.vercel.app",
-  "http://localhost:5173",
+  "http://localhost:5173"
 ];
 
-const clientUrl = process.env.CLIENT_URL?.replace(/\/+$/, "");
+const corsOptions = {
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error("CORS blocked: " + origin));
+    }
+  },
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+  optionsSuccessStatus: 204
+};
 
-if (clientUrl && !allowedOrigins.includes(clientUrl)) {
-  allowedOrigins.push(clientUrl);
-}
-
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-
-      console.error("Blocked CORS origin:", origin);
-      return callback(new Error("CORS origin not allowed"));
-    },
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-    optionsSuccessStatus: 204,
-  })
-);
-
+app.use(cors(corsOptions));
 app.use(express.json({ limit: "20kb" }));
 
 // Helpers
