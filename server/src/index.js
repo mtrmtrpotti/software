@@ -23,6 +23,7 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
 
 const allowedOrigins = [
   "https://software-beta-dun.vercel.app",
+  "https://software-git-main-mannela-thirupathi.vercel.app",
   "http://localhost:5173"
 ];
 
